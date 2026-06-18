@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>Interactive Titration Simulator (Ultimate Animated & Calc Edition)</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+        
+        :root { --primary: #4f46e5; --bg-color: #f3f4f6; --card-bg: #ffffff; --text-main: #1f2937; --text-light: #6b7280; --accent: #f43f5e; --success: #10b981; }
+        body { font-family: 'Pretendard', sans-serif; background-color: var(--bg-color); color: var(--text-main); margin: 0; padding: 40px 20px; display: flex; justify-content: center; }
+        .container { width: 100%; max-width: 1200px; background: var(--card-bg); padding: 30px 40px; border-radius: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.08); }
+        h1 { text-align: center; font-size: 28px; font-weight: 800; color: var(--text-main); margin-bottom: 30px; }
+
+        .tab-menu { display: flex; gap: 15px; border-bottom: 2px solid #e5e7eb; padding-bottom: 15px; margin-bottom: 30px; }
+        .tab-btn { flex: 1; padding: 15px; font-size: 17px; font-weight: 700; cursor: pointer; border: none; background: transparent; color: var(--text-light); border-radius: 12px; transition: all 0.3s ease; }
+        .tab-btn.active { background: var(--primary); color: white; box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.3); }
+        .tab-content { display: none; animation: fadeIn 0.4s ease; }
+        .tab-content.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* 실험 탭 UI */
+        .lab-layout { display: flex; gap: 30px; margin-bottom: 30px; align-items: stretch; }
+        .image-panel { flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+        .equipment-desc { font-size: 14px; line-height: 1.6; color: var(--text-main); width: 100%; background: white; padding: 15px; border-radius: 8px; border: 1px dashed #cbd5e1; margin-top: 15px; }
+        .apparatus { font-weight: 800; color: var(--primary); background: #e0e7ff; padding: 2px 6px; border-radius: 4px; }
+
+        /* 클릭 가능한 단계 카드 */
+        .lab-grid { flex: 1.5; display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .lab-card { background: #ffffff; border: 2px solid #e5e7eb; padding: 15px; border-radius: 16px; cursor: pointer; transition: all 0.2s; position: relative; }
+        .lab-card:hover { border-color: #a5b4fc; transform: translateY(-2px); box-shadow: 0 6px 12px rgba(0,0,0,0.05); }
+        .lab-card.active-step { border-color: var(--primary); background: #e0e7ff; box-shadow: 0 0 0 2px rgba(79,70,229,0.2); }
+        .lab-icon { width: 36px; height: 36px; background: white; color: var(--primary); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; margin-bottom: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .lab-card h3 { margin: 0 0 8px 0; font-size: 15px; color: var(--primary); }
+        .lab-card p { margin: 0; line-height: 1.4; color: var(--text-main); font-size: 13px; }
+        .click-hint { position: absolute; top: -10px; right: 10px; background: var(--accent); color: white; font-size: 11px; padding: 3px 8px; border-radius: 10px; font-weight: bold; animation: pulse 1.5s infinite; }
+
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+
+        /* SVG 애니메이션 클래스 */
+        .anim-stirring { transform-origin: 182px 397px; animation: spin 0.4s linear infinite; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        
+        .anim-dropping { animation: dropFall 0.8s infinite; opacity: 1 !important; }
+        @keyframes dropFall { 0% { transform: translateY(0); opacity: 1; } 80% { transform: translateY(35px); opacity: 1; } 100% { transform: translateY(40px); opacity: 0; } }
+
+        /* 시뮬레이터 UI */
+        .control-panel { display: flex; justify-content: space-between; align-items: center; background: #f8fafc; padding: 20px 25px; border-radius: 16px; border: 1px solid #e2e8f0; margin-bottom: 25px; gap: 30px; }
+        .select-group select { padding: 10px 14px; font-size: 15px; border-radius: 10px; border: 1px solid #cbd5e1; background: white; font-weight: 600; }
+        .info-badge { display: inline-block; margin-top: 8px; font-size: 13px; color: #475569; background: #e2e8f0; padding: 4px 10px; border-radius: 20px; font-weight: bold; }
+        
+        .slider-group { flex-grow: 1; }
+        .slider-header { display: flex; justify-content: space-between; margin-bottom: 10px; font-weight: 700; font-size: 16px; }
+        input[type="range"] { -webkit-appearance: none; width: 100%; height: 8px; background: #e2e8f0; border-radius: 5px; outline: none; }
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; border-radius: 50%; background: var(--primary); cursor: pointer; transition: 0.2s; }
+        
+        .main-layout { display: flex; gap: 25px; }
+        .chart-container { flex: 1.1; background: white; border: 1px solid #e5e7eb; padding: 20px; border-radius: 16px; }
+        
+        /* 계산 패널 디자인 (대폭 업그레이드) */
+        .calc-panel { flex: 1.4; background: #1e293b; color: #f8fafc; padding: 25px; border-radius: 16px; display: flex; flex-direction: column; overflow-y: auto; max-height: 550px;}
+        .calc-panel h3 { color: #38bdf8; margin-top: 0; font-size: 18px; border-bottom: 1px solid #334155; padding-bottom: 15px; margin-bottom: 15px; }
+        .math-box { background: #0f172a; padding: 18px; border-radius: 12px; font-family: 'Courier New', Courier, monospace; margin: 10px 0; font-size: 14px; line-height: 1.7; border-left: 4px solid var(--accent); }
+        .math-step { margin-bottom: 6px; }
+        .math-step strong { color: #94a3b8; font-family: 'Pretendard', sans-serif; font-weight: 600; font-size: 13px;}
+        .ph-display { font-size: 36px; font-weight: 900; color: var(--success); text-align: center; margin: 15px 0; text-shadow: 0 0 10px rgba(16, 185, 129, 0.3); }
+        .highlight-num { color: #facc15; font-weight: bold; font-size: 15px; }
+        .fraction { display: inline-block; text-align: center; vertical-align: middle; margin: 0 2px; }
+        .fraction > span { display: block; padding: 0.1em; }
+        .fraction span.fdn { border-top: 1px solid #e2e8f0; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🧪 중화 적정 완벽 마스터</h1>
+    
+    <div class="tab-menu">
+        <button class="tab-btn active" onclick="switchTab('labTab', this)"><i class="fa-solid fa-microscope"></i> 실험 기구 및 세팅</button>
+        <button class="tab-btn" onclick="switchTab('simTab', this)"><i class="fa-solid fa-chart-line"></i> 실시간 적정 곡선 & 상세 계산</button>
+    </div>
+
+    <div id="labTab" class="tab-content active">
+        <div class="lab-layout">
+            <div class="image-panel">
+                <svg id="labSVG" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 450" style="width: 100%; max-width: 320px; height: auto; background: white; border-radius: 12px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.05);">
+                    <defs>
+                        <linearGradient id="glass" x1="0%" y1="0%" x2="100%" y2="0%">
+                            <stop offset="0%" stop-color="rgba(255,255,255,0.9)" />
+                            <stop offset="100%" stop-color="rgba(200,210,220,0.4)" />
+                        </linearGradient>
+                    </defs>
+
+                    <rect x="50" y="410" width="140" height="15" fill="#64748b" rx="5" />
+                    <rect x="100" y="30" width="12" height="380" fill="#94a3b8" rx="4" />
+                    <rect x="110" y="150" width="60" height="12" fill="#475569" rx="3" />
+
+                    <rect x="170" y="40" width="24" height="230" fill="url(#glass)" stroke="#94a3b8" stroke-width="2" rx="3" />
+                    <rect id="buretteLiquid" x="172" y="270" width="20" height="0" fill="#818cf8" style="transition: all 1s ease;" />
+                    
+                    <line x1="170" y1="100" x2="180" y2="100" stroke="#475569" stroke-width="1.5" />
+                    <line x1="170" y1="140" x2="180" y2="140" stroke="#475569" stroke-width="1.5" />
+                    <line x1="170" y1="180" x2="180" y2="180" stroke="#475569" stroke-width="1.5" />
+                    <line x1="170" y1="220" x2="180" y2="220" stroke="#475569" stroke-width="1.5" />
+                    
+                    <rect x="155" y="270" width="54" height="14" fill="#facc15" rx="4" />
+                    <circle cx="182" cy="277" r="6" fill="#eab308" />
+                    
+                    <polygon points="170,284 194,284 186,320 178,320" fill="url(#glass)" stroke="#94a3b8" stroke-width="2" />
+                    <path id="dropLiquid" d="M182,330 Q187,340 182,345 Q177,340 182,330 Z" fill="#818cf8" opacity="0" />
+
+                    <polygon id="flaskLiquid" points="166,400 198,400 198,400 166,400" fill="#f1f5f9" opacity="0.8" style="transition: all 1s ease;" />
+                    <path d="M130,400 C130,415 234,415 234,400 L198,320 L198,290 L166,290 L166,320 Z" fill="url(#glass)" stroke="#94a3b8" stroke-width="3" opacity="0.7" />
+                    
+                    <rect id="stirBar" x="172" y="394" width="20" height="6" fill="#f8fafc" stroke="#94a3b8" rx="3" opacity="0" style="transition: opacity 0.5s;" />
+
+                    <g id="pipetteGroup" style="opacity: 0; transform: translateY(-40px); transition: opacity 0.5s ease, transform 0.6s ease;">
+                        <ellipse cx="145" cy="235" rx="12" ry="18" fill="#ef4444" />
+                        <rect x="141" y="252" width="8" height="90" fill="url(#glass)" stroke="#94a3b8" stroke-width="1.5" />
+                        <polygon points="141,342 149,342 146,365 144,365" fill="url(#glass)" stroke="#94a3b8" stroke-width="1.5" />
+                        <rect id="pipetteInsideLiq" x="142" y="255" width="6" height="85" fill="#cbd5e1" style="transition: all 0.8s ease;" />
+                        <path id="pipetteDrop" d="M145,370 Q148,375 145,380 Q142,375 145,370 Z" fill="#cbd5e1" opacity="0" />
+                    </g>
+
+                    <text x="215" y="155" font-family="sans-serif" font-size="14" font-weight="bold" fill="#334155">뷰렛</text>
+                    <text x="245" y="375" font-family="sans-serif" font-size="14" font-weight="bold" fill="#334155">삼각 플라스크</text>
+                </svg>
+
+                <div class="equipment-desc">
+                    <span style="color: var(--accent); font-weight: bold;"><i class="fa-solid fa-hand-pointer"></i> 오른쪽 실험 단계를 클릭하면 시뮬레이션이 진행됩니다!</span>
+                </div>
+            </div>
+            
+            <div class="lab-grid">
+                <div class="lab-card" onclick="playStep(1)" id="step1">
+                    <div class="click-hint">Click!</div>
+                    <div class="lab-icon"><i class="fa-solid fa-eye-dropper"></i></div>
+                    <h3>1단계: 시료 채취</h3>
+                    <p>피펫으로 미지 시료를 삼각 플라스크에 담고, 교반용 마그네틱 바를 넣습니다.</p>
+                </div>
+                <div class="lab-card" onclick="playStep(2)" id="step2">
+                    <div class="lab-icon"><i class="fa-solid fa-flask"></i></div>
+                    <h3>2단계: 지시약 첨가</h3>
+                    <p>pH 변화를 확인할 지시약(페놀프탈레인 등)을 2~3방울 떨어뜨립니다.</p>
+                </div>
+                <div class="lab-card" onclick="playStep(3)" id="step3">
+                    <div class="lab-icon"><i class="fa-solid fa-vial"></i></div>
+                    <h3>3단계: 뷰렛 세팅</h3>
+                    <p>뷰렛에 농도를 아는 표준 용액을 채우고, 눈금을 0점(또는 초기 눈금)에 맞춥니다.</p>
+                </div>
+                <div class="lab-card" onclick="playStep(4)" id="step4">
+                    <div class="lab-icon"><i class="fa-solid fa-arrows-rotate"></i></div>
+                    <h3>4단계: 적정 및 교반</h3>
+                    <p>콕을 열어 표준 용액을 한 방울씩 떨어뜨리며, 용액이 잘 섞이도록 교반기를 작동합니다.</p>
+                </div>
+                <div class="lab-card" style="grid-column: 1 / -1;" onclick="playStep(5)" id="step5">
+                    <div class="lab-icon"><i class="fa-solid fa-droplet"></i></div>
+                    <h3>5단계: 종말점 도달</h3>
+                    <p>지시약의 색이 변하고 30초 이상 유지되면 즉시 콕을 잠그고 투입량을 확인합니다.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="simTab" class="tab-content">
+        <div class="control-panel">
+            <div class="select-group">
+                <label style="display:block; font-size:14px; color:#6b7280; font-weight:700; margin-bottom:5px;">산-염기 반응 유형</label>
+                <select id="titrationType" onchange="resetSim()">
+                    <option value="WA_SB">약산(0.1M) - 강염기(0.1M) 적정</option>
+                    <option value="WB_SA">약염기(0.1M) - 강산(0.1M) 적정</option>
+                    <option value="SA_SB">강산(0.1M) - 강염기(0.1M) 적정</option>
+                </select>
+                <br>
+                <div id="constInfo" class="info-badge">Ka = 1.8 × 10⁻⁵ (pKa = 4.74)</div>
+            </div>
+            
+            <div class="slider-group">
+                <div class="slider-header">
+                    <span>표준 용액 투입량 (<span class="apparatus">뷰렛</span>)</span>
+                    <span style="color: var(--accent);"><span id="volLabel">0.0</span> mL / 50.0 mL</span>
+                </div>
+                <input type="range" id="volSlider" min="0" max="50" step="0.5" value="0" oninput="updateSim()">
+            </div>
+        </div>
+
+        <div class="main-layout">
+            <div class="chart-container">
+                <canvas id="titrationChart"></canvas>
+            </div>
+            <div class="calc-panel" id="calcPanel">
+                <h3><i class="fa-solid fa-calculator"></i> 실시간 상세 계산 과정</h3>
+                <div id="calcContent"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- UI 및 애니메이션 제어 (기존 동일) ---
+    function switchTab(tabId, btnElement) {
+        document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.getElementById(tabId).classList.add('active');
+        btnElement.classList.add('active');
+    }
+
+    let pipetteTimeout1, pipetteTimeout2, pipetteTimeout3;
+
+    function resetAnimations() {
+        clearTimeout(pipetteTimeout1); clearTimeout(pipetteTimeout2); clearTimeout(pipetteTimeout3);
+        document.querySelectorAll('.lab-card').forEach(card => card.classList.remove('active-step'));
+        document.querySelectorAll('.click-hint').forEach(hint => hint.style.display = 'none');
+        document.getElementById('stirBar').classList.remove('anim-stirring');
+        document.getElementById('dropLiquid').classList.remove('anim-dropping');
+        document.getElementById('pipetteDrop').classList.remove('anim-dropping');
+        const pipette = document.getElementById('pipetteGroup');
+        pipette.style.opacity = '0'; pipette.style.transform = 'translateY(-40px)';
+    }
+
+    function playStep(stepNum) {
+        resetAnimations();
+        document.getElementById('step' + stepNum).classList.add('active-step');
+        const flaskLiq = document.getElementById('flaskLiquid'), buretteLiq = document.getElementById('buretteLiquid');
+        const stirBar = document.getElementById('stirBar'), drop = document.getElementById('dropLiquid');
+        const pipetteGroup = document.getElementById('pipetteGroup'), pipetteInsideLiq = document.getElementById('pipetteInsideLiq'), pipetteDrop = document.getElementById('pipetteDrop');
+
+        switch(stepNum) {
+            case 1: 
+                flaskLiq.setAttribute('points', '166,400 198,400 198,400 166,400');
+                buretteLiq.setAttribute('y', '270'); buretteLiq.setAttribute('height', '0'); stirBar.style.opacity = '0';
+                pipetteInsideLiq.setAttribute('y', '255'); pipetteInsideLiq.setAttribute('height', '85');
+                pipetteGroup.style.opacity = '1'; pipetteGroup.style.transform = 'translateY(0px)';
+                pipetteTimeout1 = setTimeout(() => {
+                    pipetteInsideLiq.setAttribute('y', '340'); pipetteInsideLiq.setAttribute('height', '0');
+                    pipetteDrop.classList.add('anim-dropping');
+                    pipetteTimeout2 = setTimeout(() => {
+                        flaskLiq.setAttribute('points', '142,400 222,400 200,350 164,350');
+                        flaskLiq.setAttribute('fill', '#f1f5f9'); stirBar.style.opacity = '1';
+                        pipetteDrop.classList.remove('anim-dropping');
+                        pipetteTimeout3 = setTimeout(() => { pipetteGroup.style.opacity = '0'; pipetteGroup.style.transform = 'translateY(-40px)'; }, 800);
+                    }, 600);
+                }, 800);
+                break;
+            case 2: flaskLiq.setAttribute('points', '142,400 222,400 200,350 164,350'); flaskLiq.setAttribute('fill', '#fdf2f8'); stirBar.style.opacity = '1'; break;
+            case 3: flaskLiq.setAttribute('points', '142,400 222,400 200,350 164,350'); flaskLiq.setAttribute('fill', '#fdf2f8'); buretteLiq.setAttribute('y', '90'); buretteLiq.setAttribute('height', '180'); stirBar.style.opacity = '1'; break;
+            case 4: flaskLiq.setAttribute('fill', '#fce7f3'); flaskLiq.setAttribute('points', '135,400 229,400 205,335 159,335'); buretteLiq.setAttribute('y', '150'); buretteLiq.setAttribute('height', '120'); stirBar.style.opacity = '1'; stirBar.classList.add('anim-stirring'); drop.classList.add('anim-dropping'); break;
+            case 5: flaskLiq.setAttribute('points', '132,400 232,400 208,325 156,325'); flaskLiq.setAttribute('fill', '#f43f5e'); buretteLiq.setAttribute('y', '180'); buretteLiq.setAttribute('height', '90'); stirBar.style.opacity = '1'; break;
+        }
+    }
+
+    window.onload = function() {
+        resetSim();
+        document.querySelectorAll('.click-hint').forEach(hint => hint.style.display = 'none');
+        document.querySelector('#step1 .click-hint').style.display = 'block';
+    };
+
+    // --- 시뮬레이터 수식 및 차트 로직 (상세 풀이 적용) ---
+    const V_initial = 25.0, C_initial = 0.1, C_titrant = 0.1;  
+    const Ka = 1.8e-5, Kb = 1.8e-5, Kw = 1e-14;
+    const pKa = 4.74, pKb = 4.74; 
+
+    let chart, fullCurveData = [], currentTraceData = [];
+
+    function updateConstBadge(type) {
+        const badge = document.getElementById('constInfo');
+        if(type === 'WA_SB') badge.innerText = `약산(CH₃COOH): Ka = 1.8×10⁻⁵ (pKa = 4.74)`;
+        else if(type === 'WB_SA') badge.innerText = `약염기(NH₃): Kb = 1.8×10⁻⁵ (pKb = 4.74)`;
+        else badge.innerText = `강산-강염기 (완전 해리)`;
+    }
+
+    // ★ 이 부분이 아주 상세한 계산 과정을 만들어주는 핵심 코드입니다! ★
+    function calculatePH(type, v) {
+        let ph = 0, html = "";
+        const V_eq = 25.0, totalV = V_initial + v;
+        const initial_mmol = V_initial * C_initial, titrant_mmol = v * C_titrant;
+
+        if (type === "WA_SB") { // 약산 - 강염기
+            if (v === 0) {
+                let h_conc = Math.sqrt(Ka * C_initial);
+                ph = -Math.log10(h_conc);
+                html = `
+                    <div style="color: #60a5fa; font-weight: bold; margin-bottom: 8px;">[ 상태: 초기 약산 수용액 ]</div>
+                    <div class="math-box">
+                        <div class="math-step"><strong>1. 용액 내 지배적 평형:</strong> HA ⇌ H⁺ + A⁻</div>
+                        <div class="math-step"><strong>2. 약산의 초기 농도 (C):</strong> 0.1 M</div>
+                        <hr style="border-color: #334155; margin: 10px 0;">
+                        <div class="math-step"><strong>3. 수소 이온 농도 계산식 적용:</strong></div>
+                        <div class="math-step" style="padding-left:15px;">[H⁺] ≈ √(Ka × C)</div>
+                        <div class="math-step" style="padding-left:15px;">[H⁺] = √(1.8×10⁻⁵ × 0.1) = <span class="highlight-num">${h_conc.toExponential(2)} M</span></div>
+                        <div class="math-step" style="padding-top:8px;"><strong>4. pH 도출:</strong></div>
+                        <div class="math-step" style="padding-left:15px;">pH = -log([H⁺]) = <span class="highlight-num">${ph.toFixed(2)}</span></div>
+                    </div>`;
+            } else if (v < V_eq) {
+                let rem_HA = initial_mmol - titrant_mmol, gen_A = titrant_mmol;
+                ph = pKa + Math.log10(gen_A / rem_HA);
+                html = `
+                    <div style="color: #60a5fa; font-weight: bold; margin-bottom: 8px;">[ 상태: 완충 용액 구간 ]</div>
+                    <div class="math-box">
+                        <div class="math-step"><strong>1. 초기 약산(HA) 몰수:</strong> 25.0 mL × 0.1 M = 2.50 mmol</div>
+                        <div class="math-step"><strong>2. 첨가된 강염기(OH⁻) 몰수:</strong> ${v.toFixed(1)} mL × 0.1 M = ${titrant_mmol.toFixed(2)} mmol</div>
+                        <hr style="border-color: #334155; margin: 10px 0;">
+                        <div class="math-step"><strong>3. 중화 반응 후 잔여물:</strong></div>
+                        <div class="math-step" style="padding-left:15px;">- 남은 약산(HA): 2.50 - ${titrant_mmol.toFixed(2)} = <span class="highlight-num">${rem_HA.toFixed(2)} mmol</span></div>
+                        <div class="math-step" style="padding-left:15px;">- 생성된 짝염기(A⁻): <span class="highlight-num">${gen_A.toFixed(2)} mmol</span></div>
+                        <div class="math-step" style="padding-top:8px;"><strong>4. 헨더슨-하셀바흐 식 적용:</strong></div>
+                        <div class="math-step" style="padding-left:15px;">pH = pKa + log([A⁻] / [HA])</div>
+                        <div class="math-step" style="padding-left:15px;">pH = 4.74 + log(${gen_A.toFixed(2)} / ${rem_HA.toFixed(2)}) = <span class="highlight-num">${ph.toFixed(2)}</span></div>
+                    </div>`;
+            } else if (v === V_eq) {
+                let C_salt = initial_mmol / totalV, Kh = Kw / Ka;
+                let oh_conc = Math.sqrt(Kh * C_salt);
+                ph = 14 - (-Math.log10(oh_conc));
+                html = `
+                    <div style="color: #60a5fa; font-weight: bold; margin-bottom: 8px;">[ 상태: 당량점 (염의 가수분해) ]</div>
+                    <div class="math-box">
+                        <div class="math-step"><strong>1. 상태:</strong> HA가 모두 중화되어 짝염기(A⁻)만 존재 (염기성 띰)</div>
+                        <div class="math-step"><strong>2. 총 용액 부피:</strong> 25.0 + 25.0 = 50.0 mL</div>
+                        <div class="math-step"><strong>3. 염(A⁻)의 농도:</strong> 2.50 mmol / 50.0 mL = <span class="highlight-num">${C_salt.toFixed(3)} M</span></div>
+                        <hr style="border-color: #334155; margin: 10px 0;">
+                        <div class="math-step"><strong>4. 가수분해 수식 적용:</strong> (Kh = Kw / Ka)</div>
+                        <div class="math-step" style="padding-left:15px;">[OH⁻] ≈ √(Kh × [A⁻])</div>
+                        <div class="math-step" style="padding-left:15px;">[OH⁻] = <span class="highlight-num">${oh_conc.toExponential(2)} M</span></div>
+                        <div class="math-step" style="padding-top:8px;"><strong>5. pH 도출:</strong></div>
+                        <div class="math-step" style="padding-left:15px;">pOH = -log([OH⁻]) = ${(-Math.log10(oh_conc)).toFixed(2)}</div>
+                        <div class="math-step" style="padding-left:15px;">pH = 14 - pOH = <span class="highlight-num">${ph.toFixed(2)}</span></div>
+                    </div>`;
+            } else {
+                let excess_OH = titrant_mmol - initial_mmol;
+                let oh_conc = excess_OH / totalV;
+                ph = 14 + Math.log10(oh_conc);
+                html = `
+                    <div style="color: #60a5fa; font-weight: bold; margin-bottom: 8px;">[ 상태: 당량점 이후 (강염기 과량) ]</div>
+                    <div class="math-box">
+                        <div class="math-step"><strong>1. 상태:</strong> 약산 중화 후 강염기(OH⁻)가 초과 투입됨</div>
+                        <div class="math-step"><strong>2. 초과된 강염기(OH⁻) 몰수:</strong></div>
+                        <div class="math-step" style="padding-left:15px;">${titrant_mmol.toFixed(2)} - 2.50 = <span class="highlight-num">${excess_OH.toFixed(2)} mmol</span></div>
+                        <div class="math-step"><strong>3. 총 부피:</strong> 25.0 + ${v.toFixed(1)} = ${totalV.toFixed(1)} mL</div>
+                        <hr style="border-color: #334155; margin: 10px 0;">
+                        <div class="math-step"><strong>4. [OH⁻] 농도:</strong></div>
+                        <div class="math-step" style="padding-left:15px;">${excess_OH.toFixed(2)} / ${totalV.toFixed(1)} = <span class="highlight-num">${oh_conc.toExponential(2)} M</span></div>
+                        <div class="math-step" style="padding-top:8px;"><strong>5. pH 도출:</strong></div>
+                        <div class="math-step" style="padding-left:15px;">pOH = -log([OH⁻]) = ${(-Math.log10(oh_conc)).toFixed(2)}</div>
+                        <div class="math-step" style="padding-left:15px;">pH = 14 - pOH = <span class="highlight-num">${ph.toFixed(2)}</span></div>
+                    </div>`;
+            }
+        } 
+        else if (type === "WB_SA") { // 약염기 - 강산
+             if (v === 0) {
+                let oh_conc = Math.sqrt(Kb * C_initial);
+                ph = 14 + Math.log10(oh_conc);
+                html = `<div class="math-box"><div class="math-step"><strong>[초기 약염기]</strong> [OH⁻] ≈ √(Kb × C)</div><div class="math-step">pH = 14 - (-log([OH⁻])) = <span class="highlight-num">${ph.toFixed(2)}</span></div></div>`;
+            } else if (v < V_eq) {
+                let rem_B = initial_mmol - titrant_mmol, gen_BH = titrant_mmol;
+                let pOH = pKb + Math.log10(gen_BH / rem_B);
+                ph = 14 - pOH;
+                html = `
+                    <div style="color: #60a5fa; font-weight: bold; margin-bottom: 8px;">[ 상태: 완충 용액 구간 ]</div>
+                    <div class="math-box">
+                        <div class="math-step"><strong>1. 남은 약염기(B):</strong> ${rem_B.toFixed(2)} mmol</div>
+                        <div class="math-step"><strong>2. 생성된 짝산(BH⁺):</strong> ${gen_BH.toFixed(2)} mmol</div>
+                        <div class="math-step"><strong>3. pOH 계산 (헨더슨-하셀바흐):</strong></div>
+                        <div class="math-step" style="padding-left:15px;">pOH = pKb + log([BH⁺]/[B]) = ${pOH.toFixed(2)}</div>
+                        <div class="math-step"><strong>4. pH = 14 - pOH = </strong><span class="highlight-num">${ph.toFixed(2)}</span></div>
+                    </div>`;
+            } else if (v === V_eq) {
+                let C_salt = initial_mmol / totalV, Kh = Kw / Kb;
+                let h_conc = Math.sqrt(Kh * C_salt);
+                ph = -Math.log10(h_conc);
+                html = `<div class="math-box"><div class="math-step"><strong>[가수분해]</strong> [H⁺] ≈ √(Kh × [BH⁺]) = <span class="highlight-num">${h_conc.toExponential(2)} M</span></div><div class="math-step">pH = <span class="highlight-num">${ph.toFixed(2)}</span></div></div>`;
+            } else {
+                let excess_H = titrant_mmol - initial_mmol, h_conc = excess_H / totalV;
+                ph = -Math.log10(h_conc);
+                html = `<div class="math-box"><div class="math-step"><strong>[과량 강산]</strong> [H⁺] = 과량 H⁺ / 총 부피 = <span class="highlight-num">${h_conc.toExponential(2)} M</span></div><div class="math-step">pH = <span class="highlight-num">${ph.toFixed(2)}</span></div></div>`;
+            }
+        } 
+        else { // 강산 - 강염기
+             if (v < V_eq) {
+                let excess_H = initial_mmol - titrant_mmol, h_conc = excess_H / totalV;
+                ph = -Math.log10(h_conc);
+                html = `<div class="math-box"><div class="math-step"><strong>[반응 중]</strong> 남은 H⁺ = ${excess_H.toFixed(2)} mmol</div><div class="math-step">pH = -log(${excess_H.toFixed(2)} / ${totalV.toFixed(1)}) = <span class="highlight-num">${ph.toFixed(2)}</span></div></div>`;
+            } else if (v === V_eq) {
+                ph = 7;
+                html = `<div class="math-box"><div class="math-step"><strong>[당량점]</strong> 완전 중화 상태 (강산-강염기)</div><div class="math-step">pH = <span class="highlight-num">7.00</span></div></div>`;
+            } else {
+                let excess_OH = titrant_mmol - initial_mmol, oh_conc = excess_OH / totalV;
+                ph = 14 + Math.log10(oh_conc);
+                html = `<div class="math-box"><div class="math-step"><strong>[과량 강염기]</strong> 초과 OH⁻ = ${excess_OH.toFixed(2)} mmol</div><div class="math-step">pH = 14 + log(${excess_OH.toFixed(2)} / ${totalV.toFixed(1)}) = <span class="highlight-num">${ph.toFixed(2)}</span></div></div>`;
+            }
+        }
+        return { ph: ph, html: html };
+    }
+
+    function initChart() {
+        const ctx = document.getElementById('titrationChart').getContext('2d');
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: Array.from({length: 101}, (_, i) => (i * 0.5).toFixed(1)),
+                datasets: [
+                    { label: '적정 진행 궤적', data: currentTraceData, borderColor: '#4f46e5', backgroundColor: '#4f46e5', pointRadius: 2, borderWidth: 4, fill: false, tension: 0.1 },
+                    { label: '전체 예측 곡선', data: fullCurveData, borderColor: '#cbd5e1', borderDash: [5, 5], pointRadius: 0, borderWidth: 2, fill: false, tension: 0.1 }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: { x: { title: { display: true, text: '표준 용액 투입 부피 (mL)' }, min: 0, max: 100 }, y: { title: { display: true, text: 'pH' }, min: 0, max: 14 } },
+                animation: false,
+                plugins: {
+                    annotation: {
+                        annotations: {
+                            boxPP: { type: 'box', yMin: 8.2, yMax: 10.0, backgroundColor: 'rgba(236, 72, 153, 0.15)', borderWidth: 0, label: { display: true, content: '페놀프탈레인', position: 'end', color: '#be185d' } },
+                            boxMO: { type: 'box', yMin: 3.1, yMax: 4.4, backgroundColor: 'rgba(249, 115, 22, 0.15)', borderWidth: 0, label: { display: true, content: '메틸오렌지', position: 'end', color: '#c2410c' } }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    function resetSim() {
+        const type = document.getElementById('titrationType').value;
+        updateConstBadge(type);
+        document.getElementById('volSlider').value = 0;
+        
+        fullCurveData = [];
+        for(let i=0; i<=100; i++) fullCurveData.push(calculatePH(type, i * 0.5).ph);
+        currentTraceData = new Array(101).fill(null);
+        
+        if(!chart) initChart();
+        else { chart.data.datasets[1].data = fullCurveData; chart.data.datasets[0].data = currentTraceData; chart.update(); }
+        updateSim();
+    }
+
+    function updateSim() {
+        const type = document.getElementById('titrationType').value;
+        const v = parseFloat(document.getElementById('volSlider').value);
+        document.getElementById('volLabel').innerText = v.toFixed(1);
+
+        const index = Math.round(v / 0.5);
+        currentTraceData = new Array(101).fill(null);
+        for(let i=0; i<=index; i++) currentTraceData[i] = fullCurveData[i];
+        
+        const currentCalc = calculatePH(type, v);
+        chart.data.datasets[0].data = currentTraceData;
+        chart.update();
+
+        document.getElementById('calcContent').innerHTML = `
+            <div style="font-size: 14px; color: #94a3b8; text-align: center; border-bottom: 1px dashed #334155; padding-bottom: 10px;">
+                현재 투입량: <span style="color: white; font-weight: bold;">${v.toFixed(1)} mL</span> / 총 부피: ${(25+v).toFixed(1)} mL
+            </div>
+            <div class="ph-display">pH ${currentCalc.ph.toFixed(2)}</div>
+            ${currentCalc.html}
+        `;
+    }
+</script>
+</body>
+</html>
